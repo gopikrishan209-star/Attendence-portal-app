@@ -1,0 +1,8 @@
+{
+  "name": "attendance-portal",
+  "version": "1.0.0",
+  "description": "College student attendance portal (Node.js + SQLite, no dependencies)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.13" }
+}

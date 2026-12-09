@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><title>Mangalam College Attendance</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#3b5bdb">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b1f2a;--mu:#667085;--bd:#e3e6ee;--ac:#3b5bdb;--ok:#2b8a3e;--bad:#c92a2a;--okbg:#e6f4ea;--badbg:#fdeaea;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1c1f28;--tx:#eceef4;--mu:#9aa3b5;--bd:#2c3140;--ac:#7c93ff;--ok:#6fcf7f;--bad:#ff8787;--okbg:#17301d;--badbg:#3a1c1c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:0}h2{font-size:1.05rem;margin:0 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
+.sub{color:var(--mu);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+button,.tab{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:9px 14px;cursor:pointer}
+.tab{flex:1;min-width:80px}.tab.on,button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.sm{padding:5px 10px;font-size:.85rem}button.danger{color:var(--bad)}
+input,select{font:inherit;width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+.row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+.it{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--bd)}
+.nm{min-width:0;overflow-wrap:anywhere}.nm small{display:block;color:var(--mu)}
+.pa{display:flex;gap:6px;flex:none}.pa button{min-width:44px}
+.pa .P.on{background:var(--ok);border-color:var(--ok);color:#fff}.pa .A.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.big{font-size:2.4rem;font-weight:700}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.85rem;font-weight:600}
+.ok{background:var(--okbg);color:var(--ok)}.badge.bad{background:var(--badbg);color:var(--bad)}
+.bar{height:8px;background:var(--bd);border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}.bar.low i{background:var(--bad)}
+.msg{margin:8px 0;font-size:.9rem;color:var(--mu)}.err{color:var(--bad)}.low{color:var(--bad);font-weight:600}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.login{max-width:360px;margin:12vh auto 0}
+</style></head>
+<body><div id="app">Loading…</div>
+<script>
+"use strict";
+var LIMIT = 75, app = document.getElementById("app");
+var me = null, tab = "", msg = "", msgErr = false, timer = null;
+var D = { subjects: [], students: [], users: [], report: [], my: null, marks: {} };
+var F = { date: today(), sub: "", loginU: "", loginP: "", nu: "", nn: "", nr: "student", np: "", nc: "BSc CS", ny: "3", fc: "", fy: "", ns: "", op: "", np1: "" };
+var pendingDel = null;
+
+function today() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+function h(tag, attrs) {
+  var e = document.createElement(tag);
+  for (var k in (attrs || {})) {
+    var v = attrs[k];
+    if (k === "class") e.className = v; else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v; else e.setAttribute(k, v);
+  }
+  Array.prototype.slice.call(arguments, 2).flat(Infinity).forEach(function (x) {
+    if (x === null || x === undefined || x === false) return; e.append(x.nodeType ? x : document.createTextNode(String(x)));
+  });
+  return e;
+}
+async function api(method, url, body) {
+  var r = await fetch(url, { method: method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  var j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && me) { me = null; render(); }
+  if (!r.ok) throw new Error(j.error || "Request failed");
+  return j;
+}
+function say(m, err) { msg = m; msgErr = !!err; render(); }
+async function run(fn, ok) { try { await fn(); if (ok) say(ok); else render(); } catch (e) { say(e.message, true); } }
+function pct(p, t) { return t ? (p / t * 100) : null; }
+function pt(x) { return x === null ? "–" : x.toFixed(1) + "%"; }
+function sm() { return msg ? h("div", { class: "msg" + (msgErr ? " err" : "") }, msg) : null; }
+
+/* data loading */
+async function loadAll() {
+  if (!me) return;
+  if (me.role === "student") D.my = await api("GET", "/api/my");
+  else {
+    var r = await Promise.all([api("GET", "/api/subjects"), api("GET", "/api/students"), api("GET", "/api/report")]);
+    D.subjects = r[0]; D.students = r[1]; D.report = r[2];
+    if (me.role === "admin") D.users = await api("GET", "/api/users");
+    if (!F.sub && D.subjects.length) F.sub = String(D.subjects[0].id);
+  }
+}
+async function loadMarks() {
+  D.marks = {};
+  if (!F.sub || !F.date) return;
+  var r = await api("GET", "/api/attendance?date=" + F.date + "&subject_id=" + F.sub);
+  D.students.forEach(function (s) { D.marks[s.id] = r.marks[s.id] || "P"; });
+}
+async function start() {
+  try { me = await api("GET", "/api/me"); } catch (e) { me = null; }
+  if (me) await enter();
+  render();
+}
+async function enter() {
+  tab = me.role === "student" ? "" : me.role === "admin" ? "users" : "mark";
+  try { await loadAll(); if (tab === "mark") await loadMarks(); } catch (e) { msg = e.message; msgErr = true; }
+  clearInterval(timer);
+  if (me.role === "student") timer = setInterval(function () { if (me) loadAll().then(render).catch(function () {}); }, 15000);
+}
+
+/* views */
+function loginView() {
+  return h("div", { class: "login card" }, h("h1", {}, "Mangalam College of Arts and Science"), h("div", { class: "sub", style: "margin-bottom:12px" }, "Student Attendance Portal - BSc CS and BCA. Log in with your username"),
+    h("div", { class: "row" }, h("input", { placeholder: "Username", autocomplete: "username", value: F.loginU, oninput: function (e) { F.loginU = e.target.value; } })),
+    h("div", { class: "row" }, h("input", { type: "password", placeholder: "Password", autocomplete: "current-password", value: F.loginP,
+      oninput: function (e) { F.loginP = e.target.value; }, onkeydown: function (e) { if (e.key === "Enter") doLogin(); } })),
+    h("button", { class: "pri", style: "width:100%", onclick: doLogin }, "Log in"), sm());
+}
+function doLogin() {
+  run(async function () { me = await api("POST", "/api/login", { username: F.loginU, password: F.loginP }); F.loginP = ""; msg = ""; await enter(); });
+}
+function pwView() {
+  return h("div", { class: "card" }, h("h2", {}, "Change password"),
+    h("div", { class: "row" }, h("input", { type: "password", placeholder: "Current password", value: F.op, oninput: function (e) { F.op = e.target.value; } }),
+      h("input", { type: "password", placeholder: "New password (6+ chars)", value: F.np1, oninput: function (e) { F.np1 = e.target.value; } })),
+    h("button", { onclick: function () { run(async function () { await api("POST", "/api/password", { old: F.op, new: F.np1 }); F.op = ""; F.np1 = ""; }, "Password changed."); } }, "Update password"), sm());
+}
+function studentView() {
+  if (!D.my) return h("div", { class: "msg" }, "Loading…");
+  var p = 0, t = 0; D.my.per.forEach(function (x) { p += x.present; t += x.total; });
+  var o = pct(p, t), low = o !== null && o < LIMIT, need = Math.max(0, Math.ceil((LIMIT / 100 * t - p) / (1 - LIMIT / 100)));
+  return [
+    h("div", { class: "card" }, h("div", { class: "sub" }, "Overall attendance"), h("div", { class: "big" }, pt(o)),
+      t ? h("span", { class: "badge " + (low ? "bad" : "ok") }, low ? "Shortage" : "Safe") : h("div", { class: "msg" }, "No attendance recorded yet."),
+      h("div", { class: "bar" + (low ? " low" : "") }, h("i", { style: "width:" + Math.min(100, o || 0) + "%" })),
+      t ? h("div", { class: "msg" }, p + " present of " + t + " classes." + (low ? " Attend the next " + need + " classes in a row to reach " + LIMIT + "%." : "")) : null),
+    D.my.per.length ? h("div", { class: "card" }, h("h2", {}, "Subject-wise"), D.my.per.map(function (x) {
+      var c = pct(x.present, x.total);
+      return h("div", { class: "it" }, h("div", { class: "nm" }, x.subject, h("small", {}, x.present + " of " + x.total + " classes")), h("b", { class: c < LIMIT ? "low" : "" }, pt(c)));
+    })) : null,
+    D.my.recent.length ? h("div", { class: "card" }, h("h2", {}, "Recent classes"), D.my.recent.map(function (x) {
+      return h("div", { class: "it" }, h("div", { class: "nm" }, x.date, h("small", {}, x.subject)), h("span", { class: "badge " + (x.status === "P" ? "ok" : "bad") }, x.status === "P" ? "Present" : "Absent"));
+    })) : null,
+    pwView()];
+}
+function vis() {
+  return D.students.filter(function (s) { return (!F.fc || s.course === F.fc) && (!F.fy || String(s.year) === F.fy); });
+}
+function opt(v, label, cur) { var o = h("option", { value: v }, label); if (String(cur) === String(v)) o.selected = true; return o; }
+function filterRow() {
+  return h("div", { class: "row" },
+    h("select", { onchange: function (e) { F.fc = e.target.value; render(); } }, opt("", "All courses", F.fc), opt("BSc CS", "BSc CS", F.fc), opt("BCA", "BCA", F.fc)),
+    h("select", { onchange: function (e) { F.fy = e.target.value; render(); } }, opt("", "All years", F.fy), opt("1", "1st year", F.fy), opt("2", "2nd year", F.fy), opt("3", "3rd year", F.fy)));
+}
+function cy(s) { return (s.course || "-") + " / Year " + (s.year || "-"); }
+function markView() {
+  if (me.role !== "teacher") return h("div", { class: "card msg" }, "Only teachers can mark attendance.");
+  var L = vis();
+  var present = L.filter(function (s) { return D.marks[s.id] === "P"; }).length;
+  function reload() { run(async function () { await loadMarks(); }); }
+  return h("div", { class: "card" }, h("h2", {}, "Mark attendance"),
+    h("div", { class: "row" },
+      h("input", { type: "date", value: F.date, onchange: function (e) { F.date = e.target.value; reload(); } }),
+      h("select", { onchange: function (e) { F.sub = e.target.value; reload(); } }, D.subjects.map(function (s) { return opt(s.id, s.name, F.sub); }))),
+    filterRow(),
+    !D.subjects.length ? h("div", { class: "msg" }, "No subjects yet. Ask the admin to add subjects.") : null,
+    !L.length ? h("div", { class: "msg" }, "No students for this course and year.") : null,
+    L.length && D.subjects.length ? [
+      h("div", { class: "row" }, h("button", { class: "sm", onclick: function () { L.forEach(function (s) { D.marks[s.id] = "P"; }); render(); } }, "All present"),
+        h("button", { class: "sm", onclick: function () { L.forEach(function (s) { D.marks[s.id] = "A"; }); render(); } }, "All absent")),
+      L.map(function (s) {
+        function b(v) { return h("button", { class: v + (D.marks[s.id] === v ? " on" : ""), onclick: function () { D.marks[s.id] = v; render(); } }, v); }
+        return h("div", { class: "it" }, h("div", { class: "nm" }, s.name, h("small", {}, s.username + " - " + cy(s))), h("div", { class: "pa" }, b("P"), b("A")));
+      }),
+      h("div", { class: "msg" }, present + " present, " + (L.length - present) + " absent (only the students shown are saved)"),
+      h("button", { class: "pri", style: "width:100%", onclick: function () {
+        var marks = {}; L.forEach(function (s) { marks[s.id] = D.marks[s.id] || "P"; });
+        run(async function () { await api("POST", "/api/attendance", { date: F.date, subject_id: +F.sub, marks: marks }); D.report = await api("GET", "/api/report"); }, "Attendance saved for " + L.length + " students.");
+      } }, "Save attendance")] : null, sm());
+}
+function reportView() {
+  var R = D.report.filter(function (s) { return (!F.fc || s.course === F.fc) && (!F.fy || String(s.year) === F.fy); });
+  return h("div", { class: "card" }, h("h2", {}, "Report (red = below " + LIMIT + "%)"), filterRow(),
+    R.length ? h("div", { class: "tbl" }, h("table", {}, h("tr", {}, h("th", {}, "Roll"), h("th", {}, "Name"), h("th", {}, "Course"), h("th", {}, "Yr"), h("th", {}, "Present"), h("th", {}, "%")),
+      R.map(function (r) { var c = pct(r.present, r.total); return h("tr", {}, h("td", {}, r.username), h("td", {}, r.name), h("td", {}, r.course || "-"), h("td", {}, r.year || "-"), h("td", {}, r.present + "/" + r.total), h("td", { class: c !== null && c < LIMIT ? "low" : "" }, pt(c))); })))
+      : h("div", { class: "msg" }, "No students found."));
+}
+function usersView() {
+  return [h("div", { class: "card" }, h("h2", {}, "Add user"),
+    h("div", { class: "row" }, h("input", { placeholder: "Username / roll no.", value: F.nu, oninput: function (e) { F.nu = e.target.value; } }),
+      h("input", { placeholder: "Full name", value: F.nn, oninput: function (e) { F.nn = e.target.value; } })),
+    h("div", { class: "row" }, h("select", { onchange: function (e) { F.nr = e.target.value; render(); } }, opt("student", "student", F.nr), opt("teacher", "teacher", F.nr)),
+      h("input", { placeholder: "Password (optional)", value: F.np, oninput: function (e) { F.np = e.target.value; } })),
+    F.nr === "student" ? h("div", { class: "row" },
+      h("select", { onchange: function (e) { F.nc = e.target.value; } }, opt("BSc CS", "BSc CS", F.nc), opt("BCA", "BCA", F.nc)),
+      h("select", { onchange: function (e) { F.ny = e.target.value; } }, opt("1", "1st year", F.ny), opt("2", "2nd year", F.ny), opt("3", "3rd year", F.ny))) : null,
+    h("button", { class: "pri", onclick: function () {
+      run(async function () { var r = await api("POST", "/api/users", { username: F.nu, name: F.nn, role: F.nr, password: F.np, course: F.nc, year: +F.ny });
+        F.nu = ""; F.nn = ""; F.np = ""; await loadAll(); msg = "User added. Initial password: " + r.initialPassword; msgErr = false; });
+    } }, "Add"), h("div", { class: "msg" }, "If no password is typed, the initial password is the username (with 123 added if shorter than 6 characters)."), sm()),
+  h("div", { class: "card" }, h("h2", {}, "Users (" + D.users.length + ")"), D.users.map(function (u) {
+    return h("div", { class: "it" }, h("div", { class: "nm" }, u.name, h("small", {}, u.username + " - " + u.role + (u.role === "student" ? " - " + cy(u) : ""))),
+      u.role === "admin" ? null : h("div", { class: "pa" },
+        h("button", { class: "sm", onclick: function () { run(async function () { var r = await api("POST", "/api/users/" + u.id + "/reset"); msg = "Password for " + u.username + " reset to: " + r.initialPassword; msgErr = false; }); } }, "Reset"),
+        h("button", { class: "sm danger", onclick: function () {
+          if (pendingDel !== u.id) { pendingDel = u.id; return render(); }
+          pendingDel = null; run(async function () { await api("DELETE", "/api/users/" + u.id); await loadAll(); }, "User deleted.");
+        } }, pendingDel === u.id ? "Tap again" : "Delete")));
+  }))];
+}
+function subjectsView() {
+  return h("div", { class: "card" }, h("h2", {}, "Subjects"),
+    h("div", { class: "row" }, h("input", { placeholder: "New subject", value: F.ns, oninput: function (e) { F.ns = e.target.value; } }),
+      h("button", { class: "pri", onclick: function () { run(async function () { await api("POST", "/api/subjects", { name: F.ns }); F.ns = ""; await loadAll(); }, "Subject added."); } }, "Add")),
+    D.subjects.map(function (s) {
+      return h("div", { class: "it" }, h("div", { class: "nm" }, s.name), h("button", { class: "sm danger", onclick: function () {
+        if (pendingDel !== "s" + s.id) { pendingDel = "s" + s.id; return render(); }
+        pendingDel = null; run(async function () { await api("DELETE", "/api/subjects/" + s.id); await loadAll(); }, "Subject deleted (its attendance records are removed too).");
+      } }, pendingDel === "s" + s.id ? "Tap again" : "Delete"));
+    }), sm());
+}
+function staffView() {
+  var tabs = me.role === "admin" ? [["users", "Users"], ["subjects", "Subjects"], ["report", "Report"], ["pw", "Password"]] : [["mark", "Mark"], ["report", "Report"], ["pw", "Password"]];
+  return [h("div", { class: "tabs" }, tabs.map(function (t) {
+    return h("button", { class: "tab" + (tab === t[0] ? " on" : ""), onclick: function () {
+      tab = t[0]; msg = ""; pendingDel = null;
+      run(async function () { await loadAll(); if (tab === "mark") await loadMarks(); });
+    } }, t[1]);
+  })),
+  tab === "mark" ? markView() : tab === "report" ? reportView() : tab === "users" ? usersView() : tab === "subjects" ? subjectsView()   : [pwView(), me.role === "admin" ? backupCard() : null]];
+}
+function backupCard() {
+  return h("div", { class: "card" }, h("h2", {}, "Backup"), h("div", { class: "msg" }, "Download a copy of all data. Do this every week and keep it safe."),
+    h("button", { onclick: function () { run(async function () {
+      var r = await fetch("/api/backup"); if (!r.ok) throw new Error("Backup failed");
+      var a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "attendance-backup.db"; a.click();
+    }); } }, "Download backup"));
+}
+function render() {
+  var scroll = window.scrollY;
+  if (!me) { app.replaceChildren(loginView()); return; }
+  app.replaceChildren(
+    h("div", { class: "top" }, h("div", {}, h("h1", {}, me.name), h("div", { class: "sub" }, me.role)),
+      h("button", { class: "sm", onclick: function () { api("POST", "/api/logout").finally(function () { me = null; clearInterval(timer); msg = ""; render(); }); } }, "Log out")),
+    h("div", {}, me.role === "student" ? studentView() : staffView()));
+  window.scrollTo(0, scroll);
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+start();
+</script></body></html>
