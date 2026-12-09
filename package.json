@@ -1,8 +1,9 @@
 {
   "name": "attendance-portal",
-  "version": "1.0.0",
-  "description": "College student attendance portal (Node.js + SQLite, no dependencies)",
+  "version": "2.0.0",
+  "description": "College student attendance portal (Node.js + Postgres or SQLite)",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=22.13" }
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "pg": "^8.13.0" }
 }

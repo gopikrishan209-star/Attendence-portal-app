@@ -2,15 +2,12 @@ services:
   - type: web
     name: mangalam-attendance
     runtime: node
-    plan: starter
-    buildCommand: echo "nothing to build"
+    plan: free
+    region: singapore
+    buildCommand: npm install
     startCommand: node server.js
     envVars:
       - key: NODE_VERSION
         value: 22.13.0
-      - key: DB_FILE
-        value: /var/data/attendance.db
-    disk:
-      name: attendance-data
-      mountPath: /var/data
-      sizeGB: 1
+      - key: DATABASE_URL
+        sync: false

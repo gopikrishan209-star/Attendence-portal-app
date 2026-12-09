@@ -3,7 +3,7 @@
 Teachers mark attendance. Students log in and see only their own attendance (overall and subject-wise). Admin manages users and subjects.
 
 ## Run on a laptop (no npm install needed)
-1. Install Node.js 22.13 or newer (https://nodejs.org, LTS or Current).
+1. Install Node.js 22.13 or newer (https://nodejs.org, LTS or Current). (Running on a laptop needs no `npm install`.)
 2. Open a terminal in this folder and run:  `node server.js`
 3. Open http://localhost:3000 and log in as `admin` / `admin123`. Change the password first.
 4. The terminal prints a "Share on same WiFi" link. Students on the same WiFi open it on their phone.
@@ -16,19 +16,21 @@ Teachers mark attendance. Students log in and see only their own attendance (ove
 3. Teachers log in and use Mark > pick date + subject > choose Course and Year > P/A > Save.
    Only the students shown on screen are saved, so BCA and BSc CS are never mixed up.
 
-## Put it online (works on any mobile data, any place)
-Free hosts delete the database on restart, so use a paid always-on plan with a persistent disk (about $7/month on Render; check current prices).
-1. Create a free GitHub account. Make a new repository and upload all files of this folder (not attendance.db).
-2. Create an account at render.com. Click New > Blueprint, pick your repository. render.yaml sets everything up
-   (Node 22, start command, 1 GB disk at /var/data, database path).
-3. Wait for "Live". Render gives a link like https://mangalam-attendance.onrender.com. Share that link.
-4. Open the link, log in as admin / admin123, change the password, add subjects, teachers and students.
-5. Admin > Password tab > "Download backup" every week. Keep the file safe.
-(Without Blueprint: New > Web Service, start command `node server.js`, Starter plan, add a Disk mounted at /var/data,
- environment variables DB_FILE=/var/data/attendance.db and NODE_VERSION=22.13.0.)
+## Put it online for FREE with permanent data (Render Free + Neon Postgres)
+The web app runs on Render (free). All data is stored in a free Neon Postgres database, so it is NOT lost when Render restarts.
+1. neon.com: create a free project (region Singapore). Copy the connection string (starts with postgresql://).
+2. Upload this folder to your GitHub repository (all files, including the `public` folder).
+3. render.com: New > Web Service > your repository. Settings:
+   - Region: Singapore, Instance type: Free
+   - Build Command: `npm install`    Start Command: `node server.js`
+   - Environment variables: `DATABASE_URL` = your Neon connection string, `NODE_VERSION` = `22.13.0`
+4. After "Live", open the link. Log in as admin / admin123 and change the password.
+5. Free Render sleeps after ~15 minutes idle; the first open can take about a minute. Data stays safe in Neon.
+6. Admin > Password tab > "Download backup" every week.
+If the log says "channel_binding", delete `&channel_binding=require` from the end of DATABASE_URL.
 
 ## Files
-- server.js   backend: login, roles, REST API, SQLite database (attendance.db is created automatically)
+- server.js   backend: login, roles, REST API. Database: Postgres if DATABASE_URL is set, otherwise a local SQLite file (attendance.db)
 - public/     frontend (index.html), PWA files (manifest.json, sw.js, icon.svg)
 
 ## Rules built in

@@ -220,7 +220,7 @@ function backupCard() {
   return h("div", { class: "card" }, h("h2", {}, "Backup"), h("div", { class: "msg" }, "Download a copy of all data. Do this every week and keep it safe."),
     h("button", { onclick: function () { run(async function () {
       var r = await fetch("/api/backup"); if (!r.ok) throw new Error("Backup failed");
-      var a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "attendance-backup.db"; a.click();
+      var a = document.createElement("a"); var m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || ""); a.href = URL.createObjectURL(await r.blob()); a.download = m ? m[1] : "attendance-backup"; a.click();
     }); } }, "Download backup"));
 }
 function render() {
